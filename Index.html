@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Milky Sip | قطره‌های شیر</title>
+<meta name="claude:search" content="A cheerful children's catching game for the flavored-milk straw brand Milky Sip. Kids slide a smiling glass with a straw to catch falling milk drops in chocolate, strawberry or banana flavor and fill glasses before time runs out. Works by touch on phones. Has a cheerful tune and a voice that says Milky Sip on each catch; missing three drops wastes the milk and ends the round. Levels get faster and trickier as the score grows. Similar to catch-the-falling-items games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Lalezar&family=Vazirmatn:wght@400;700&display=swap">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:max(env(safe-area-inset-top,0px),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)));
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
+  --page:#8fd3f4; --ink:#2b2a5c; --card:#ffffff; --sun:#ffc93c; --pink:#ff6fa5; --mint:#3ecf9a;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#243a6b;--ink:#2b2a5c}}
+:root[data-theme="dark"]{--page:#243a6b;--ink:#2b2a5c}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--ink);font-family:"Vazirmatn",Tahoma,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;-webkit-user-select:none;user-select:none;touch-action:manipulation;overscroll-behavior:none}
+.top{width:min(94vw,400px);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.logo{font-family:"Fredoka",sans-serif;font-weight:700;font-size:24px;direction:ltr;background:var(--card);color:#ff4f93;border-radius:999px;padding:2px 16px 4px;box-shadow:0 4px 0 #ffb3d1}
+.logo i{font-style:normal;color:#2aa6e0}
+.hud{display:flex;gap:8px;font-family:"Lalezar",sans-serif;font-size:20px}
+.hud span{background:var(--card);color:var(--ink);border-radius:999px;padding:2px 14px;box-shadow:0 4px 0 rgba(0,0,0,.12)}
+.stage{position:relative;width:min(94vw,400px,calc((100dvh - 130px)*2/3));aspect-ratio:2/3}
+canvas{width:100%;height:100%;border-radius:28px;display:block;touch-action:none;box-shadow:0 8px 0 rgba(0,0,0,.14)}
+.ov{position:absolute;inset:0;border-radius:28px;background:rgba(255,255,255,.93);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center}
+.ov.hide{display:none}
+.ov h2{font-family:"Lalezar",sans-serif;font-weight:400;font-size:34px;margin:0;line-height:1.2}
+.ov p{margin:0;font-size:16px;line-height:1.7}
+.flv{display:flex;gap:10px}
+.flv button{font-family:"Lalezar",sans-serif;font-size:18px;color:#fff;border:0;border-radius:22px;padding:12px 8px;width:96px;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.flv button b{display:block;font-size:38px;font-weight:400;line-height:1.2}
+.flv button:active,.btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.btn{font-family:"Lalezar",sans-serif;font-size:22px;border:0;border-radius:999px;padding:8px 30px;background:var(--mint);color:#fff;cursor:pointer;box-shadow:0 6px 0 #1f9c73}
+.stars{font-size:44px;letter-spacing:6px}
+button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+.tag{font-size:13px;opacity:.75}
+.snd{position:absolute;top:10px;left:10px;width:42px;height:42px;border-radius:50%;border:0;background:#fff;font-size:20px;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.14);z-index:2}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">Milky <i>Sip</i></div>
+  <div class="hud"><span id="tm">۴۵ ⏱</span><span id="ct">۰ 🥛</span></div>
+</div>
+<div class="stage">
+  <canvas id="cv"></canvas>
+  <button class="snd" id="snd" aria-label="صدا">🔊</button>
+  <div class="ov" id="ov">
+    <h2 id="h">قطره‌های شیر!</h2>
+    <p id="p">لیوان رو با انگشتت بکش و قطره‌های شیر رو بگیر تا نی‌ت پر شه.<br>اگه ۳ قطره رو از دست بدی، شیرت هدر می‌ره!<br>یه طعم انتخاب کن:</p>
+    <div class="flv" id="fl"></div>
+    <div id="end" class="hide"></div>
+    <div class="tag">Milky Sip، نوشیدن شیر بازیه</div>
+  </div>
+</div>
+<script>
+(function(){
+  var W=360,H=540,TIME=45;
+  var BOT_LINK='';   // آدرس مینی‌اپ شما برای دکمهٔ دعوت دوستان، مثل https://t.me/YourBot/play
+  var SIP_URL='';    // آدرس فایل صوتی ضبط‌شدهٔ «Milky sip» (اختیاری)
+  var TG=(window.Telegram&&window.Telegram.WebApp)||null,uname='',sipAudio=null;
+  if(TG){try{
+    TG.ready();TG.expand();
+    if(TG.disableVerticalSwipes)TG.disableVerticalSwipes();
+    var bgc=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'#243a6b':'#8fd3f4';
+    TG.setHeaderColor(bgc);TG.setBackgroundColor(bgc);
+    uname=(TG.initDataUnsafe&&TG.initDataUnsafe.user&&TG.initDataUnsafe.user.first_name)||'';
+  }catch(e){}}
+  try{if(SIP_URL)sipAudio=new Audio(SIP_URL)}catch(e){}
+  function hap(k,v){try{if(TG&&TG.HapticFeedback){if(k==='n')TG.HapticFeedback.notificationOccurred(v);else TG.HapticFeedback.impactOccurred(v)}}catch(e){}}
+  var FL=[
+    {n:'شکلات',e:'🍫',c:'#b9794f',d:'#7a4427'},
+    {n:'توت‌فرنگی',e:'🍓',c:'#ff7aa8',d:'#e0447e'},
+    {n:'موز',e:'🍌',c:'#ffd23f',d:'#e0a200'}
+  ];
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var ov=document.getElementById('ov'),h=document.getElementById('h'),p=document.getElementById('p'),fl=document.getElementById('fl'),end=document.getElementById('end');
+  var tmE=document.getElementById('tm'),ctE=document.getElementById('ct');
+  var miss=0,mute=false,ac=null,mel=null,step=0,lastLv=1,flash=0;
+  var f=FL[0],gx=W/2,tx=W/2,drops,parts,caught,left,running=false,last=0,spawnT,smile=0,clouds=[[60,90,1],[250,150,.8],[160,40,.6]],tt=0;
+  function fa(n){return Number(n).toLocaleString('fa-IR')}
+
+  function resize(){
+    var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;
+    cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);
+    ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+    if(!running)draw();
+  }
+  function menu(){
+    running=false;
+    h.textContent=uname?'سلام '+uname+'! 👋':'قطره‌های شیر!';
+    p.innerHTML='لیوان رو با انگشتت بکش و قطره‌های شیر رو بگیر تا نی‌ت پر شه.<br>اگه ۳ قطره رو از دست بدی، شیرت هدر می‌ره!<br>یه طعم انتخاب کن:';
+    end.className='hide';end.innerHTML='';fl.style.display='flex';
+    ov.classList.remove('hide');
+  }
+  FL.forEach(function(x){
+    var b=document.createElement('button');
+    b.style.background=x.d;b.innerHTML='<b>'+x.e+'</b>'+x.n;
+    b.addEventListener('click',function(){f=x;start()});
+    fl.appendChild(b);
+  });
+  function start(){
+    drops=[];parts=[];caught=0;miss=0;lastLv=1;flash=0;left=TIME;spawnT=0;gx=tx=W/2;running=true;last=performance.now();
+    ctE.textContent=fa(0)+' 🥛';tmE.textContent=fa(TIME)+' ⏱';
+    ov.classList.add('hide');audioInit();startMusic();requestAnimationFrame(loop);
+  }
+  function finish(lost){
+    running=false;
+    stopMusic();if(lost){sad();hap('n','error')}
+    var s=caught>=40?3:caught>=25?2:caught>=10?1:0;
+    var msg=['آفرین! دفعهٔ بعد بیشتر می‌گیری','عالی بود! نی‌ت پر شد','خیلی باحال بود!','قهرمان شیر! 🏆'][s];
+    h.textContent=lost?'شیرت هدر رفت! 😢':msg;
+    p.innerHTML=(lost?'سه تا قطره رو از دست دادی. ':'')+'تو '+fa(caught)+' قطره شیر گرفتی و '+fa(Math.floor(caught/10))+' لیوان پر کردی.';
+    fl.style.display='none';
+    end.className='';
+    end.innerHTML='<div class="stars">'+'⭐'.repeat(s)+'<span style="opacity:.25">'+'⭐'.repeat(3-s)+'</span></div><div style="display:flex;gap:10px;justify-content:center;margin-top:10px"><button class="btn" id="again">دوباره</button><button class="btn" id="other" style="background:var(--pink);box-shadow:0 6px 0 #d94782">طعم دیگه</button></div>';
+    document.getElementById('again').onclick=start;
+    document.getElementById('other').onclick=menu;
+    if(BOT_LINK){var sb=document.createElement('button');sb.className='btn';sb.style.cssText='background:#2aa6e0;box-shadow:0 6px 0 #1b7fb0;margin-top:12px';sb.textContent='دعوت دوستان 💌';sb.onclick=share;end.appendChild(sb)}
+    ov.classList.remove('hide');
+  }
+  function loop(now){
+    if(!running)return;
+    var dt=Math.min(.05,(now-last)/1000);last=now;
+    left-=dt;tt+=dt;
+    if(left<=0){left=0;tmE.textContent=fa(0)+' ⏱';draw();return finish()}
+    tmE.textContent=fa(Math.ceil(left))+' ⏱';
+    gx+=(tx-gx)*Math.min(1,dt*14);
+    spawnT-=dt;
+    if(spawnT<=0){
+      spawnT=Math.max(.26,.85-lvl()*.07);var n=(lvl()>=4&&Math.random()<.3)?2:1;
+      for(var z=0;z<n;z++)drops.push({x:30+Math.random()*(W-60),y:-20-z*45,v:105+lvl()*15+Math.random()*50,star:Math.random()<.12,w:(lvl()>=5&&Math.random()<.5)?(Math.random()<.5?1:-1):0});
+    }
+    for(var i=drops.length-1;i>=0;i--){
+      var d=drops[i];d.y+=d.v*dt;if(d.w)d.x=Math.max(20,Math.min(W-20,d.x+Math.sin(d.y/35)*d.w*70*dt));
+      if(d.y>H-110&&d.y<H-60&&Math.abs(d.x-gx)<Math.max(34,48-lvl()*2)){
+        caught+=d.star?3:1;smile=.35;say();hap('i','light');if(lvl()>lastLv){lastLv=lvl();flash=1.4;up();hap('n','success')}
+        for(var k=0;k<7;k++)parts.push({x:d.x,y:H-100,vx:(Math.random()-.5)*160,vy:-60-Math.random()*120,l:.5,c:d.star?'#ffc93c':f.c});
+        ctE.textContent=fa(caught)+' 🥛';drops.splice(i,1);
+      }else if(d.y>=H-60){
+        drops.splice(i,1);
+        if(!d.star){
+          miss++;
+          for(var m=0;m<6;m++)parts.push({x:d.x,y:H-58,vx:(Math.random()-.5)*120,vy:-40-Math.random()*60,l:.4,c:'#ffffff'});
+          sad();
+          hap('n','warning');if(miss>=3){draw();return finish(true)}
+        }
+      }
+    }
+    for(var j=parts.length-1;j>=0;j--){var q=parts[j];q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=400*dt;q.l-=dt;if(q.l<=0)parts.splice(j,1)}
+    if(smile>0)smile-=dt;if(flash>0)flash-=dt;
+    draw();requestAnimationFrame(loop);
+  }
+  function cloud(x,y,s){
+    ctx.fillStyle='#fff';ctx.beginPath();
+    ctx.arc(x,y,22*s,0,7);ctx.arc(x+24*s,y-8*s,28*s,0,7);ctx.arc(x+52*s,y,22*s,0,7);ctx.fill();
+    ctx.fillRect(x,y,52*s,22*s*.9);
+  }
+  function drop(x,y,col,star){
+    if(star){
+      ctx.fillStyle='#ffc93c';ctx.beginPath();
+      for(var i=0;i<10;i++){var r=i%2?7:16,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}
+      ctx.closePath();ctx.fill();return;
+    }
+    ctx.fillStyle=col;ctx.beginPath();
+    ctx.moveTo(x,y-22);ctx.quadraticCurveTo(x+18,y,x+14,y+8);ctx.arc(x,y+8,14,0,Math.PI);ctx.quadraticCurveTo(x-18,y,x,y-22);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.6)';ctx.beginPath();ctx.arc(x-5,y+5,4,0,7);ctx.fill();
+  }
+  function draw(){
+    var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#7cc8f5');g.addColorStop(1,'#d9f2ff');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#ffd84d';ctx.beginPath();ctx.arc(300,70,34,0,7);ctx.fill();
+    clouds.forEach(function(c,i){cloud(((c[0]+tt*8*(i+1)*.4)%(W+120))-60,c[1],c[2])});
+    ctx.fillStyle='#7ddc8c';ctx.beginPath();ctx.ellipse(70,H+20,200,90,0,0,7);ctx.fill();
+    ctx.fillStyle='#5fcf78';ctx.beginPath();ctx.ellipse(300,H+30,210,80,0,0,7);ctx.fill();
+    if(!drops)return;
+    drops.forEach(function(d){drop(d.x,d.y,f.c,d.star)});
+    parts.forEach(function(q){ctx.globalAlpha=Math.max(0,q.l*2);ctx.fillStyle=q.c;ctx.beginPath();ctx.arc(q.x,q.y,4,0,7);ctx.fill()});
+    ctx.globalAlpha=1;
+    glass(gx,H-52);hearts();
+  }
+  function hearts(){
+    ctx.font='26px serif';ctx.textAlign='center';
+    for(var i=0;i<3;i++)ctx.fillText(i<3-miss?'❤️':'🖤',W/2+(i-1)*34,40);
+    ctx.fillStyle='#2b2a5c';ctx.font='20px Lalezar,Vazirmatn,sans-serif';ctx.textAlign='right';
+    ctx.fillText('مرحله '+fa(lvl()),W-14,36);
+    if(flash>0){ctx.globalAlpha=Math.min(1,flash);ctx.font='46px Lalezar,Vazirmatn,sans-serif';ctx.textAlign='center';ctx.fillStyle='#ff4f93';ctx.fillText('مرحله '+fa(lvl())+'!',W/2,H/2-60);ctx.globalAlpha=1}
+    ctx.textAlign='start';
+  }
+  function share(){
+    var u='https://t.me/share/url?url='+encodeURIComponent(BOT_LINK)+'&text='+encodeURIComponent('من '+fa(caught)+' قطره شیر گرفتم! تو چندتا می‌گیری؟ 🥛 Milky Sip');
+    if(TG&&TG.openTelegramLink)TG.openTelegramLink(u);else window.open(u,'_blank');
+  }
+  function chirp(){if(!ac)return;var t=ac.currentTime;note(880,t,.1,.12);note(1175,t+.1,.14,.12)}
+  function lvl(){return 1+Math.floor(caught/8)}
+  function up(){
+    if(mute||!ac)return;
+    var t=ac.currentTime;[523,659,784,1047].forEach(function(n,i){note(n,t+i*.09,.25,.1)});
+  }
+  function audioInit(){
+    if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+    if(ac&&ac.state==='suspended')ac.resume();
+  }
+  var NOTES=[523,659,784,659,880,784,659,587,523,659,784,1047,880,784,659,784];
+  function note(fq,t,dur,vol){
+    var o=ac.createOscillator(),g=ac.createGain();
+    o.type='triangle';o.frequency.value=fq;
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur);
+  }
+  function startMusic(){
+    stopMusic();if(!ac)return;step=0;
+    mel=setInterval(function(){
+      if(mute||!running)return;
+      var t=ac.currentTime+.02,n=NOTES[step%NOTES.length];
+      note(n,t,.28,.07);if(step%4===0)note(n/2,t,.5,.05);step++;
+    },260);
+  }
+  function stopMusic(){if(mel){clearInterval(mel);mel=null}}
+  function say(){
+    if(mute)return;
+    try{
+      if(sipAudio){sipAudio.currentTime=0;var pr=sipAudio.play();if(pr&&pr.catch)pr.catch(function(){});return}var s=window.speechSynthesis;if(!s){chirp();return}
+      s.cancel();
+      var u=new SpeechSynthesisUtterance('Milky sip');
+      u.lang='en-US';u.pitch=1.7;u.rate=1.05;s.speak(u);
+    }catch(e){}
+  }
+  function sad(){
+    if(mute||!ac)return;
+    var t=ac.currentTime;note(330,t,.2,.1);note(262,t+.18,.35,.1);
+  }
+  document.getElementById('snd').addEventListener('click',function(){
+    mute=!mute;this.textContent=mute?'🔇':'🔊';
+    if(mute){try{window.speechSynthesis.cancel()}catch(e){}}
+  });
+  function glass(x,y){
+    var fill=(caught%10)/10, hh=84;
+    ctx.save();
+    // straw
+    ctx.lineCap='round';ctx.strokeStyle=f.d;ctx.lineWidth=11;
+    ctx.beginPath();ctx.moveTo(x+14,y);ctx.lineTo(x+34,y-hh-34);ctx.lineTo(x+52,y-hh-30);ctx.stroke();
+    ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.setLineDash([8,10]);
+    ctx.beginPath();ctx.moveTo(x+14,y);ctx.lineTo(x+34,y-hh-34);ctx.stroke();ctx.setLineDash([]);
+    // glass body
+    ctx.beginPath();ctx.moveTo(x-40,y-hh/2-hh/2);ctx.lineTo(x+40,y-hh);ctx.lineTo(x+32,y+hh*.0+4);
+    ctx.quadraticCurveTo(x,y+14,x-32,y+4);ctx.closePath();
+    ctx.fillStyle='rgba(255,255,255,.75)';ctx.fill();
+    ctx.clip();
+    ctx.fillStyle=f.c;ctx.fillRect(x-45,y+10-(hh+10)*fill-4,90,(hh+10)*fill+6);
+    ctx.restore();
+    ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();
+    ctx.moveTo(x-40,y-hh);ctx.lineTo(x-32,y+4);ctx.quadraticCurveTo(x,y+14,x+32,y+4);ctx.lineTo(x+40,y-hh);ctx.stroke();
+    // face
+    ctx.fillStyle='#2b2a5c';
+    ctx.beginPath();ctx.arc(x-13,y-42,4.5,0,7);ctx.arc(x+13,y-42,4.5,0,7);ctx.fill();
+    ctx.strokeStyle='#2b2a5c';ctx.lineWidth=3;ctx.beginPath();
+    if(smile>0){ctx.fillStyle='#ff6fa5';ctx.arc(x,y-32,9,0,Math.PI);ctx.fill();ctx.stroke()}
+    else{ctx.arc(x,y-34,8,.15*Math.PI,.85*Math.PI);ctx.stroke()}
+    ctx.fillStyle='rgba(255,111,165,.5)';
+    ctx.beginPath();ctx.arc(x-24,y-34,5,0,7);ctx.arc(x+24,y-34,5,0,7);ctx.fill();
+  }
+  function setX(cx){var r=cv.getBoundingClientRect();tx=Math.max(44,Math.min(W-44,(cx-r.left)/r.width*W))}
+  cv.addEventListener('pointerdown',function(e){setX(e.clientX)});
+  cv.addEventListener('pointermove',function(e){if(e.buttons||e.pointerType==='touch')setX(e.clientX)});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='ArrowLeft')tx=Math.max(44,tx-40);if(e.key==='ArrowRight')tx=Math.min(W-44,tx+40);
+  });
+  window.addEventListener('resize',resize);menu();
+  resize();
+})();
+</script>
+</body>
+</html>
